@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#071015"/>
+  <circle cx="256" cy="256" r="178" fill="#102533" stroke="#67d4ff" stroke-width="10"/>
+  <circle cx="256" cy="256" r="92" fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-width="6"/>
+  <path d="M155 215 205 188 252 210 292 178 342 220 384 178" fill="none" stroke="#f1c65b" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M292 178 393 149" fill="none" stroke="#67d4ff" stroke-width="18" stroke-linecap="round"/>
+  <path d="M409 145 371 133 389 172Z" fill="#67d4ff"/>
+  <g fill="#f1c65b">
+    <circle cx="155" cy="215" r="15"/>
+    <circle cx="205" cy="188" r="15"/>
+    <circle cx="252" cy="210" r="15"/>
+    <circle cx="292" cy="178" r="15"/>
+    <circle cx="342" cy="220" r="15"/>
+    <circle cx="384" cy="178" r="15"/>
+  </g>
+  <text x="256" y="390" text-anchor="middle" font-size="54" font-family="system-ui, sans-serif" font-weight="700" fill="#eef8fb">北斗</text>
+</svg>

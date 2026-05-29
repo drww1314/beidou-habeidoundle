@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071015" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="北斗斗柄" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>北斗斗柄</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <section class="sky-panel">
+        <div class="topbar">
+          <div>
+            <p class="eyebrow">北斗七星</p>
+            <h1>斗柄位置计算</h1>
+          </div>
+          <button id="nowButton" class="icon-button" type="button" aria-label="使用现在时间" title="使用现在时间">
+            <span>⌚</span>
+          </button>
+        </div>
+
+        <div class="result">
+          <span id="directionLabel">正在计算</span>
+          <strong id="angleLabel">--°</strong>
+        </div>
+
+        <canvas id="skyCanvas" width="720" height="720" aria-label="北斗七星天空图"></canvas>
+
+        <div class="legend">
+          <span><i class="dot visible"></i>地平线上</span>
+          <span><i class="dot hidden"></i>地平线下</span>
+        </div>
+      </section>
+
+      <section class="controls">
+        <label>
+          日期时间
+          <input id="datetimeInput" type="datetime-local" />
+        </label>
+
+        <div class="grid">
+          <label>
+            纬度
+            <input id="latInput" type="number" step="0.0001" value="39.9042" />
+          </label>
+          <label>
+            经度
+            <input id="lonInput" type="number" step="0.0001" value="116.4074" />
+          </label>
+        </div>
+
+        <button id="locationButton" type="button" class="primary-button">使用手机定位</button>
+
+        <div class="readout">
+          <p id="visibilityText">--</p>
+          <p id="seasonText">--</p>
+        </div>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("service-worker.js");
+        });
+      }
+    </script>
+  </body>
+</html>
