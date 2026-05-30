@@ -1,4 +1,4 @@
-const CACHE_NAME = "beidou-handle-v1";
+const CACHE_NAME = "beidou-handle-v2";
 const APP_ASSETS = [
   "./",
   "./index.html",

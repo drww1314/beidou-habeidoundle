@@ -1,7 +1,7 @@
 {
   "name": "北斗斗柄位置计算",
   "short_name": "北斗斗柄",
-  "description": "在手机上根据时间和位置计算北斗七星斗柄方向。",
+  "description": "在手机上根据时间和位置计算北斗七星斗柄方向，并显示三台星与今晚最佳观测时间。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

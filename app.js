@@ -1,4 +1,4 @@
-const stars = [
+const beidouStars = [
   { name: "天枢", ra: 11.06213, dec: 61.7508 },
   { name: "天璇", ra: 11.03069, dec: 56.3824 },
   { name: "天玑", ra: 11.89717, dec: 53.6948 },
@@ -8,7 +8,16 @@ const stars = [
   { name: "摇光", ra: 13.79234, dec: 49.3133 },
 ];
 
-const bowlLines = [
+const santaiStars = [
+  { name: "上台一", ra: 8.98679, dec: 48.0418 },
+  { name: "上台二", ra: 9.06042, dec: 47.1565 },
+  { name: "中台一", ra: 10.28495, dec: 42.9144 },
+  { name: "中台二", ra: 10.37215, dec: 41.4994 },
+  { name: "下台一", ra: 11.30798, dec: 33.0943 },
+  { name: "下台二", ra: 11.30304, dec: 31.5292 },
+];
+
+const beidouLines = [
   [0, 1],
   [1, 2],
   [2, 3],
@@ -18,6 +27,12 @@ const bowlLines = [
   [5, 6],
 ];
 
+const santaiLines = [
+  [0, 1],
+  [2, 3],
+  [4, 5],
+];
+
 const canvas = document.querySelector("#skyCanvas");
 const ctx = canvas.getContext("2d");
 const datetimeInput = document.querySelector("#datetimeInput");
@@ -25,10 +40,17 @@ const latInput = document.querySelector("#latInput");
 const lonInput = document.querySelector("#lonInput");
 const directionLabel = document.querySelector("#directionLabel");
 const angleLabel = document.querySelector("#angleLabel");
+const handleDetail = document.querySelector("#handleDetail");
 const visibilityText = document.querySelector("#visibilityText");
 const seasonText = document.querySelector("#seasonText");
 const locationButton = document.querySelector("#locationButton");
 const nowButton = document.querySelector("#nowButton");
+const bestTimeText = document.querySelector("#bestTimeText");
+const bestBadge = document.querySelector("#bestBadge");
+const handleAltitude = document.querySelector("#handleAltitude");
+const visibleCount = document.querySelector("#visibleCount");
+const santaiStatus = document.querySelector("#santaiStatus");
+const timezoneText = document.querySelector("#timezoneText");
 
 function pad(value) {
   return String(value).padStart(2, "0");
@@ -38,6 +60,10 @@ function toLocalInputValue(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
     date.getHours(),
   )}:${pad(date.getMinutes())}`;
+}
+
+function formatTime(date) {
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function toRadians(degrees) {
@@ -56,11 +82,29 @@ function julianDate(date) {
   return date.getTime() / 86400000 + 2440587.5;
 }
 
-function localSiderealTime(date, longitude) {
+function greenwichSiderealTime(date) {
   const jd = julianDate(date);
-  const days = jd - 2451545.0;
-  const gmst = 280.46061837 + 360.98564736629 * days;
-  return normalizeDegrees(gmst + longitude);
+  const t = (jd - 2451545.0) / 36525;
+  const theta =
+    280.46061837 +
+    360.98564736629 * (jd - 2451545.0) +
+    0.000387933 * t * t -
+    (t * t * t) / 38710000;
+  return normalizeDegrees(theta);
+}
+
+function localSiderealTime(date, longitude) {
+  return normalizeDegrees(greenwichSiderealTime(date) + longitude);
+}
+
+function refractionCorrection(altitude) {
+  if (altitude < -1 || altitude > 89.9) {
+    return 0;
+  }
+
+  const correction =
+    1.02 / Math.tan(toRadians(altitude + 10.3 / (altitude + 5.11))) / 60;
+  return correction;
 }
 
 function horizontalPosition(star, date, lat, lon) {
@@ -72,7 +116,7 @@ function horizontalPosition(star, date, lat, lon) {
   const sinAlt =
     Math.sin(declination) * Math.sin(latitude) +
     Math.cos(declination) * Math.cos(latitude) * Math.cos(hourAngle);
-  const altitude = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
+  const geometricAlt = toDegrees(Math.asin(Math.max(-1, Math.min(1, sinAlt))));
 
   const y = -Math.sin(hourAngle);
   const x =
@@ -82,15 +126,36 @@ function horizontalPosition(star, date, lat, lon) {
 
   return {
     ...star,
-    alt: toDegrees(altitude),
+    alt: geometricAlt + refractionCorrection(geometricAlt),
     az: azimuth,
   };
 }
 
+function solarPosition(date, lat, lon) {
+  const jd = julianDate(date);
+  const n = jd - 2451545.0;
+  const meanLongitude = normalizeDegrees(280.46646 + 0.98564736 * n);
+  const meanAnomaly = normalizeDegrees(357.52911 + 0.98560028 * n);
+  const anomalyRad = toRadians(meanAnomaly);
+  const eclipticLongitude =
+    meanLongitude +
+    1.914602 * Math.sin(anomalyRad) +
+    0.019993 * Math.sin(2 * anomalyRad) +
+    0.000289 * Math.sin(3 * anomalyRad);
+  const obliquity = 23.439291 - 0.00000036 * n;
+  const lambda = toRadians(eclipticLongitude);
+  const epsilon = toRadians(obliquity);
+
+  const ra = normalizeDegrees(toDegrees(Math.atan2(Math.cos(epsilon) * Math.sin(lambda), Math.cos(lambda)))) / 15;
+  const dec = toDegrees(Math.asin(Math.sin(epsilon) * Math.sin(lambda)));
+
+  return horizontalPosition({ name: "太阳", ra, dec }, date, lat, lon);
+}
+
 function skyToCanvas(point, size) {
   const center = size / 2;
-  const radius = size * 0.43;
-  const zenithDistance = Math.max(0, Math.min(180, 90 - point.alt));
+  const radius = size * 0.41;
+  const zenithDistance = Math.max(0, Math.min(105, 90 - point.alt));
   const r = (zenithDistance / 90) * radius;
   const az = toRadians(point.az);
   return {
@@ -103,20 +168,36 @@ function skyToCanvas(point, size) {
 function compassDirection(angle) {
   const sectors = [
     "正北",
+    "东北偏北",
     "东北",
+    "东北偏东",
     "正东",
+    "东南偏东",
     "东南",
+    "东南偏南",
     "正南",
+    "西南偏南",
     "西南",
+    "西南偏西",
     "正西",
+    "西北偏西",
     "西北",
+    "西北偏北",
   ];
-  return sectors[Math.round(normalizeDegrees(angle) / 45) % 8];
+  return sectors[Math.round(normalizeDegrees(angle) / 22.5) % 16];
+}
+
+function seasonTextForDirection(angle) {
+  const cardinal = compassDirection(angle);
+  if (angle >= 45 && angle < 135) return `传统说法“斗柄指东为春”，此刻斗柄约指向${cardinal}。`;
+  if (angle >= 135 && angle < 225) return `传统说法“斗柄指南为夏”，此刻斗柄约指向${cardinal}。`;
+  if (angle >= 225 && angle < 315) return `传统说法“斗柄指西为秋”，此刻斗柄约指向${cardinal}。`;
+  return `传统说法“斗柄指北为冬”，此刻斗柄约指向${cardinal}。`;
 }
 
 function drawCompass(size) {
   const center = size / 2;
-  const radius = size * 0.43;
+  const radius = size * 0.41;
 
   ctx.clearRect(0, 0, size, size);
   const gradient = ctx.createRadialGradient(center, center, size * 0.08, center, center, radius);
@@ -131,7 +212,7 @@ function drawCompass(size) {
   ctx.arc(center, center, radius, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = "rgba(255,255,255,0.09)";
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
   ctx.lineWidth = 1;
   [0.33, 0.66].forEach((scale) => {
     ctx.beginPath();
@@ -139,66 +220,157 @@ function drawCompass(size) {
     ctx.stroke();
   });
 
+  for (let az = 0; az < 360; az += 15) {
+    const rad = toRadians(az);
+    const outer = radius + 2;
+    const inner = radius - (az % 45 === 0 ? 18 : 9);
+    ctx.beginPath();
+    ctx.moveTo(center + outer * Math.sin(rad), center - outer * Math.cos(rad));
+    ctx.lineTo(center + inner * Math.sin(rad), center - inner * Math.cos(rad));
+    ctx.strokeStyle = az % 45 === 0 ? "rgba(255,255,255,0.34)" : "rgba(255,255,255,0.16)";
+    ctx.lineWidth = az % 45 === 0 ? 2 : 1;
+    ctx.stroke();
+  }
+
   const labels = [
-    ["北", center, center - radius - 18],
-    ["东", center + radius + 18, center + 5],
-    ["南", center, center + radius + 28],
-    ["西", center - radius - 18, center + 5],
+    ["北", 0],
+    ["东", 90],
+    ["南", 180],
+    ["西", 270],
   ];
 
-  ctx.fillStyle = "rgba(238,248,251,0.82)";
+  ctx.fillStyle = "rgba(238,248,251,0.88)";
   ctx.font = "28px system-ui, sans-serif";
   ctx.textAlign = "center";
-  labels.forEach(([label, x, y]) => ctx.fillText(label, x, y));
+  labels.forEach(([label, az]) => {
+    const rad = toRadians(az);
+    ctx.fillText(label, center + (radius + 34) * Math.sin(rad), center - (radius + 26) * Math.cos(rad) + 8);
+  });
 }
 
-function drawSky(points) {
-  const size = canvas.width;
-  drawCompass(size);
-  const plotted = points.map((point) => skyToCanvas(point, size));
-
+function drawLines(points, plotted, lines, color, dimColor, width) {
   ctx.lineCap = "round";
-  bowlLines.forEach(([start, end]) => {
+  lines.forEach(([start, end]) => {
     ctx.beginPath();
     ctx.moveTo(plotted[start].x, plotted[start].y);
     ctx.lineTo(plotted[end].x, plotted[end].y);
-    ctx.strokeStyle = plotted[start].visible && plotted[end].visible ? "#f1c65b" : "#46535f";
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = plotted[start].visible && plotted[end].visible ? color : dimColor;
+    ctx.lineWidth = width;
     ctx.stroke();
   });
+}
 
+function drawStars(points, plotted, color, dimColor, radius) {
   plotted.forEach((point, index) => {
     ctx.beginPath();
-    ctx.arc(point.x, point.y, 8, 0, Math.PI * 2);
-    ctx.fillStyle = point.visible ? "#f1c65b" : "#6d7a85";
+    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = point.visible ? color : dimColor;
     ctx.fill();
 
     ctx.fillStyle = point.visible ? "#eef8fb" : "#89939b";
-    ctx.font = "19px system-ui, sans-serif";
+    ctx.font = points.length > 6 ? "17px system-ui, sans-serif" : "15px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(points[index].name, point.x, point.y - 16);
+    ctx.fillText(points[index].name, point.x, point.y - radius - 8);
   });
+}
 
-  const attach = plotted[3];
+function drawHandleArrow(beidouPositions, plotted) {
+  const base = plotted[3];
   const tip = plotted[6];
-  const angle = Math.atan2(tip.y - attach.y, tip.x - attach.x);
-  const arrowEndX = tip.x + Math.cos(angle) * 34;
-  const arrowEndY = tip.y + Math.sin(angle) * 34;
+  const angle = Math.atan2(tip.y - base.y, tip.x - base.x);
+  const extension = 66;
+  const arrowEndX = tip.x + Math.cos(angle) * extension;
+  const arrowEndY = tip.y + Math.sin(angle) * extension;
 
   ctx.strokeStyle = "#67d4ff";
   ctx.fillStyle = "#67d4ff";
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 7;
+  ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(attach.x, attach.y);
+  ctx.moveTo(base.x, base.y);
   ctx.lineTo(arrowEndX, arrowEndY);
   ctx.stroke();
 
   ctx.beginPath();
   ctx.moveTo(arrowEndX, arrowEndY);
-  ctx.lineTo(arrowEndX - Math.cos(angle - 0.45) * 18, arrowEndY - Math.sin(angle - 0.45) * 18);
-  ctx.lineTo(arrowEndX - Math.cos(angle + 0.45) * 18, arrowEndY - Math.sin(angle + 0.45) * 18);
+  ctx.lineTo(arrowEndX - Math.cos(angle - 0.45) * 24, arrowEndY - Math.sin(angle - 0.45) * 24);
+  ctx.lineTo(arrowEndX - Math.cos(angle + 0.45) * 24, arrowEndY - Math.sin(angle + 0.45) * 24);
   ctx.closePath();
   ctx.fill();
+
+  const label = `${compassDirection(beidouPositions[6].az)} ${Math.round(beidouPositions[6].az)}°`;
+  ctx.font = "bold 24px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(label, arrowEndX, arrowEndY - 28);
+}
+
+function drawSky(beidouPositions, santaiPositions) {
+  const size = canvas.width;
+  drawCompass(size);
+
+  const beidouPlotted = beidouPositions.map((point) => skyToCanvas(point, size));
+  const santaiPlotted = santaiPositions.map((point) => skyToCanvas(point, size));
+
+  drawLines(santaiPositions, santaiPlotted, santaiLines, "#7ee0a3", "#42534b", 4);
+  drawStars(santaiPositions, santaiPlotted, "#7ee0a3", "#66737c", 6);
+  drawLines(beidouPositions, beidouPlotted, beidouLines, "#f1c65b", "#46535f", 5);
+  drawHandleArrow(beidouPositions, beidouPlotted);
+  drawStars(beidouPositions, beidouPlotted, "#f1c65b", "#66737c", 8);
+}
+
+function allPositions(date, lat, lon) {
+  return {
+    beidou: beidouStars.map((star) => horizontalPosition(star, date, lat, lon)),
+    santai: santaiStars.map((star) => horizontalPosition(star, date, lat, lon)),
+    sun: solarPosition(date, lat, lon),
+  };
+}
+
+function observationScore(positions) {
+  const visibleBeidou = positions.beidou.filter((star) => star.alt >= 8).length;
+  const visibleSantai = positions.santai.filter((star) => star.alt >= 8).length;
+  const minBeidouAlt = Math.min(...positions.beidou.map((star) => star.alt));
+  const minSantaiAlt = Math.min(...positions.santai.map((star) => star.alt));
+  const handleAlt = positions.beidou[6].alt;
+  const darkness = positions.sun.alt <= -12 ? 1 : positions.sun.alt <= -6 ? 0.5 : -1;
+
+  return (
+    darkness * 35 +
+    visibleBeidou * 10 +
+    visibleSantai * 5 +
+    Math.max(0, Math.min(45, minBeidouAlt)) * 0.8 +
+    Math.max(0, Math.min(45, minSantaiAlt)) * 0.35 +
+    Math.max(0, Math.min(70, handleAlt)) * 0.3
+  );
+}
+
+function tonightWindow(baseDate) {
+  const start = new Date(baseDate);
+  start.setHours(18, 0, 0, 0);
+  if (baseDate.getHours() >= 12) {
+    start.setDate(baseDate.getDate());
+  }
+
+  const end = new Date(start);
+  end.setDate(start.getDate() + 1);
+  end.setHours(6, 0, 0, 0);
+  return { start, end };
+}
+
+function bestObservation(baseDate, lat, lon) {
+  const { start, end } = tonightWindow(baseDate);
+  let best = null;
+
+  for (let t = start.getTime(); t <= end.getTime(); t += 10 * 60 * 1000) {
+    const date = new Date(t);
+    const positions = allPositions(date, lat, lon);
+    const score = observationScore(positions);
+    if (!best || score > best.score) {
+      best = { date, positions, score };
+    }
+  }
+
+  return best;
 }
 
 function update() {
@@ -210,20 +382,33 @@ function update() {
     return;
   }
 
-  const positions = stars.map((star) => horizontalPosition(star, date, lat, lon));
-  drawSky(positions);
+  const positions = allPositions(date, lat, lon);
+  const direction = compassDirection(positions.beidou[6].az);
+  const beidouVisible = positions.beidou.filter((star) => star.alt >= 0).length;
+  const santaiVisible = positions.santai.filter((star) => star.alt >= 0).length;
+  const totalVisible = beidouVisible + santaiVisible;
+  const tip = positions.beidou[6];
+  const best = bestObservation(date, lat, lon);
 
-  const tip = positions[6];
-  const visibleCount = positions.filter((star) => star.alt >= 0).length;
-  const direction = compassDirection(tip.az);
+  drawSky(positions.beidou, positions.santai);
 
-  directionLabel.textContent = `斗柄指向：${direction}`;
+  directionLabel.textContent = `斗柄尖端指向：${direction}`;
   angleLabel.textContent = `${Math.round(tip.az)}°`;
-  visibilityText.textContent =
-    visibleCount === 7
-      ? `北斗七星全部在地平线上，摇光高度约 ${tip.alt.toFixed(1)}°。`
-      : `当前有 ${visibleCount} 颗在地平线上，摇光高度约 ${tip.alt.toFixed(1)}°。`;
-  seasonText.textContent = `传统说法“斗柄指东为春、指南为夏、指西为秋、指北为冬”，此刻约指向${direction}。`;
+  handleDetail.textContent = `以摇光为斗柄尖端，方位角 ${tip.az.toFixed(1)}°，高度 ${tip.alt.toFixed(1)}°。`;
+  handleAltitude.textContent = `${tip.alt.toFixed(1)}°`;
+  visibleCount.textContent = `${totalVisible}/13`;
+  santaiStatus.textContent = `${santaiVisible}/6`;
+  visibilityText.textContent = `当前北斗可见 ${beidouVisible}/7，三台星可见 ${santaiVisible}/6；太阳高度 ${positions.sun.alt.toFixed(1)}°。`;
+  seasonText.textContent = seasonTextForDirection(tip.az);
+
+  if (best) {
+    const bestVisible = best.positions.beidou.filter((star) => star.alt >= 8).length;
+    const bestSantai = best.positions.santai.filter((star) => star.alt >= 8).length;
+    bestBadge.textContent = best.positions.sun.alt <= -12 ? "深夜较佳" : "天色偏亮";
+    bestTimeText.textContent = `今晚约 ${formatTime(best.date)} 最适合观察：北斗 ${bestVisible}/7 颗高度超过 8°，三台星 ${bestSantai}/6 颗高度超过 8°，斗柄指向 ${compassDirection(best.positions.beidou[6].az)}。`;
+  }
+
+  timezoneText.textContent = Intl.DateTimeFormat().resolvedOptions().timeZone || "本机时间";
 }
 
 function setNow() {
