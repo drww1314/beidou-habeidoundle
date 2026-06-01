@@ -1,4 +1,4 @@
-const CACHE_NAME = "beidou-handle-v2";
+const CACHE_NAME = "beidou-handle-v6";
 const APP_ASSETS = [
   "./",
   "./index.html",
@@ -40,6 +40,10 @@ self.addEventListener("fetch", (event) => {
       }
 
       return fetch(event.request).then((response) => {
+        if (!response || response.status !== 200 || response.type === "opaque") {
+          return response;
+        }
+
         const copy = response.clone();
         caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
         return response;
